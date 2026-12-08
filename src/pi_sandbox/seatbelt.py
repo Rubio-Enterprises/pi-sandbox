@@ -26,8 +26,8 @@ PI_FILES = (
 PS_RULE = '(allow process-exec (literal "/bin/ps") (with no-sandbox))'
 HOST_SOCKET_REGEX = (
     r'(regex'
-    r' #"^/private/tmp/(tmux|piab|herdr)-[^/]*(/|$)"'
-    r' #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|vscode-git|ssh-askpass)-[^/]*(/|$)"'
+    r' #"^/private/tmp/(tmux|piab|herdr|zellij)-[^/]*(/|$)"'
+    r' #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|zellij|vscode-git|ssh-askpass)-[^/]*(/|$)"'
     r' #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)")'
 )
 CHROME_RULE = (
@@ -56,9 +56,18 @@ def host_socket_rules(paths: Paths) -> list[str]:
         *(root / name for root in states for name in ('herdr', 'herdr-core')),
         *([paths.runtime / 'herdr-core'] if paths.runtime else []),
     ]
+    # Zellij on macOS ignores the XDG variables: its sockets sit in $TMPDIR/zellij-<uid>
+    # (the regex) or $ZELLIJ_SOCKET_DIR, its session layouts in Caches, its web tokens in
+    # Application Support.
+    zellij = [
+        paths.home / 'Library/Caches/org.Zellij-Contributors.Zellij',
+        paths.home / 'Library/Application Support/org.Zellij-Contributors.Zellij',
+    ]
+    if sockets := paths.zellij_sockets:
+        zellij += dict.fromkeys([sockets, sockets.resolve()])
     selectors = [
         HOST_SOCKET_REGEX,
-        *(f'(subpath {quote(p)})' for p in herdr),
+        *(f'(subpath {quote(p)})' for p in [*herdr, *zellij]),
         *(
             f'(require-all (subpath {quote(p)}) (require-not (literal {quote(p / "config.toml")})))'
             for p in tui

@@ -397,7 +397,7 @@ through nono 0.80's final platform-override merge. Later SBPL rules win.
   services; allow `ipc-sysv-sem`; allow Chrome/Chrome for Testing/Chromium rendezvous and
   crashpad Mach registration; allow `iokit-open RootDomainUserClient`.
 - Host-control sockets:
-  `(deny file-read-data file-write* network-outbound (regex #"^/private/tmp/(tmux|piab|herdr)-[^/]*(/|$)" #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|vscode-git|ssh-askpass)-[^/]*(/|$)" #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)") <herdr folders>)`.
+  `(deny file-read-data file-write* network-outbound (regex #"^/private/tmp/(tmux|piab|herdr|zellij)-[^/]*(/|$)" #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|zellij|vscode-git|ssh-askpass)-[^/]*(/|$)" #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)") <herdr folders> <zellij folders>)`.
   These are raw regexes, not native deny globs: nono resolves a native glob by walking its parent
   recursively on every launch, which costs minutes under `/private/tmp` and `$TMPDIR`.
   `<herdr folders>` are subpaths, under both `~/.config` and `$XDG_CONFIG_HOME` and both
@@ -409,6 +409,14 @@ through nono 0.80's final platform-override merge. Later SBPL rules win.
   keeps that file unwritable (its `keys.command` entries run outside the sandbox) while a
   Sandbox Profile may still grant it read-only. A socket moved elsewhere (`HERDR_SOCKET_PATH`,
   `HC_SOCKET`, a config `socket`) is not covered.
+  `<zellij folders>` are subpaths: `~/Library/Caches/org.Zellij-Contributors.Zellij` (session
+  layouts for resurrection, the session index, plugin permissions),
+  `~/Library/Application Support/org.Zellij-Contributors.Zellij` (the web login token database
+  and remote session tokens), and `$ZELLIJ_SOCKET_DIR` and its real path when the launch
+  environment sets it. Zellij's default socket folder, `$TMPDIR/zellij-<uid>` or
+  `/tmp/zellij-<uid>` without `TMPDIR`, is in the regex. Zellij on macOS ignores the XDG
+  variables, so they add no Zellij paths. A `ZELLIJ_SOCKET_DIR` set only for the Zellij server,
+  not in the launch environment, is not covered.
 
 **Dynamic rules, applied before the static floors:** Git rules for the workdir (deny writes to
 each resolved `config`,
