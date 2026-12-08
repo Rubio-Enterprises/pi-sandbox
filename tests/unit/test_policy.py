@@ -65,8 +65,8 @@ def test_static_rule_text_order_and_selectors(paths):
 def test_host_socket_rules_cover_herdr_folders(paths):
     read, write = host_socket_rules(paths)
     assert read.startswith('(deny file-read-data file-write* network-outbound (regex')
-    assert r'#"^/private/tmp/(tmux|piab|herdr)-[^/]*(/|$)"' in read
-    assert r'T/(herdr|vscode-git|ssh-askpass)-[^/]*(/|$)"' in read
+    assert r'#"^/private/tmp/(tmux|piab|herdr|zellij)-[^/]*(/|$)"' in read
+    assert r'T/(herdr|zellij|vscode-git|ssh-askpass)-[^/]*(/|$)"' in read
     for relative in (
         '.config/herdr-core',
         '.config/herdr-app',
@@ -79,7 +79,29 @@ def test_host_socket_rules_cover_herdr_folders(paths):
         f'(require-all (subpath {quote(tui)}) (require-not (literal {quote(tui / "config.toml")})))'
     ) in read
     assert write == f'(deny file-write* network-outbound (literal {quote(tui / "config.toml")}))'
-    assert 'zellij' not in read
+
+
+def test_host_socket_rules_cover_zellij_folders(paths):
+    read, write = host_socket_rules(paths)
+    for relative in (
+        'Library/Caches/org.Zellij-Contributors.Zellij',
+        'Library/Application Support/org.Zellij-Contributors.Zellij',
+    ):
+        assert f'(subpath {quote(paths.home / relative)})' in read
+    assert 'zellij' not in write.lower()
+
+
+def test_host_socket_rules_follow_zellij_socket_dir(paths, tmp_path):
+    real = tmp_path / 'real'
+    real.mkdir()
+    (tmp_path / 'link').symlink_to(real)
+    env = {'HOME': str(paths.home), 'XDG_CACHE_HOME': '/xdg/cache', 'XDG_DATA_HOME': '/xdg/data'}
+    read = host_socket_rules(Paths.from_env(env | {'ZELLIJ_SOCKET_DIR': str(tmp_path / 'link')}))[0]
+    assert f'(subpath {quote(tmp_path / "link")})' in read
+    assert f'(subpath {quote(real.resolve())})' in read
+    # Zellij on macOS keeps its cache and data under ~/Library whatever XDG says
+    assert '/xdg/' not in read
+    assert str(real) not in host_socket_rules(Paths.from_env(env))[0]
 
 
 def test_host_socket_rules_follow_xdg_roots(paths):

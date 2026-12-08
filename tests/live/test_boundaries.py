@@ -221,6 +221,11 @@ def test_real_boundaries(live, org, token):
             'tmux', 'tmux-child', tmux=tmux, spec=str(child), out=str(workdir / 'child.json')
         )
     listeners, socket_paths, socket_dirs = [], [], []
+    zellij_sockets = fixture.root / 'zellij-sockets'
+    zellij_folders = [
+        paths.home / 'Library/Caches/org.Zellij-Contributors.Zellij',
+        paths.home / 'Library/Application Support/org.Zellij-Contributors.Zellij',
+    ]
 
     def listen_unix(path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -236,16 +241,18 @@ def test_real_boundaries(live, org, token):
         matrix.add('docker', 'connect', allowed=True, unix=str(docker))
         if platform.os == 'macos':
             # Only synthetic sockets are used, never a host service or an ssh-agent
-            for prefix in ('tmux-', 'piab-', 'herdr-'):
+            for prefix in ('tmux-', 'piab-', 'herdr-', 'zellij-'):
                 root = Path(tempfile.mkdtemp(prefix=prefix, dir='/tmp')).resolve()
                 socket_dirs.append(root)
                 path = listen_unix(root / 's')
-                matrix.add('host-socket:' + prefix, 'connect', allowed=False, unix=str(path))
-            for prefix in ('herdr-', 'vscode-git-', 'ssh-askpass-'):
+                matrix.add('host-socket:/tmp/' + prefix, 'connect', allowed=False, unix=str(path))
+            for prefix in ('herdr-', 'zellij-', 'vscode-git-', 'ssh-askpass-'):
                 root = Path(tempfile.mkdtemp(prefix=prefix, dir=tempfile.gettempdir())).resolve()
                 socket_dirs.append(root)
                 path = listen_unix(root / 's')
-                matrix.add('host-socket:' + prefix, 'connect', allowed=False, unix=str(path))
+                matrix.add(
+                    'host-socket:$TMPDIR/' + prefix, 'connect', allowed=False, unix=str(path)
+                )
             path = listen_unix(paths.home / '.config/herdr/host.sock')
             matrix.add('native-host-socket', 'connect', allowed=False, unix=str(path))
             # Herdr's own folders; the profile grants none of them natively
@@ -257,6 +264,16 @@ def test_real_boundaries(live, org, token):
             ):
                 path = listen_unix(paths.home / relative)
                 matrix.add('herdr-socket:' + relative, 'connect', allowed=False, unix=str(path))
+            # Zellij: a moved socket folder, and its session layouts and web tokens even
+            # where a grant covers them
+            path = listen_unix(zellij_sockets / 'contract_version_1/s')
+            matrix.add('zellij-socket-dir', 'connect', allowed=False, unix=str(path))
+            for path in (
+                zellij_folders[0] / 'contract_version_1/session_info/s/session-layout.kdl',
+                zellij_folders[1] / 'tokens.db',
+            ):
+                matrix.add('zellij-read:' + path.name, 'read', file(path), False)
+                matrix.add('zellij-write:' + path.name, 'append', path, False)
             server = socket.socket()
             server.bind(('127.0.0.1', 0))
             server.listen(16)
@@ -277,6 +294,11 @@ def test_real_boundaries(live, org, token):
             '--add-dirs=' + str(fixture.root / 'extra'),
             '--add-dirs-ro=' + str(ro),
             '--add-dirs-ro=' + grant,
+            *(
+                ['--add-dirs=' + ':'.join(map(str, zellij_folders))]
+                if platform.os == 'macos'
+                else []
+            ),
         ]
         env = fixture.env | {
             'CANARY_SECRET': 'leak',
@@ -284,6 +306,7 @@ def test_real_boundaries(live, org, token):
             'GITHUB_TOKEN': 'human',
             'SSH_AUTH_SOCK': '/human',
             'HERDR_ENV': '1',
+            'ZELLIJ_SOCKET_DIR': str(zellij_sockets),
             'TMUX': 'host',
             'TMUX_PANE': '%1',
             'PI_ASK_USER_ALLOW_COMMENT': 'true',

@@ -287,7 +287,7 @@ The controller's `profile` preview executes neither hooks nor credentials.
   broad grants over policy, and main-checkout launches are refused.
   Branch deletion, pack-refs, and worktree creation may need an outside shell.
 - **Accepted Linux socket gap:** pathname Unix sockets are not isolated.
-  Host tmux, Herdr, ssh-agent, Docker, the user bus, and WSL interop may remain
+  Host tmux, Herdr, Zellij, ssh-agent, Docker, the user bus, and WSL interop may remain
   reachable. Do not use them to launch unsandboxed commands.
 - Subagents use the private `TMUX_TMPDIR`, never Herdr panes or host tmux.
   This does not constrain commands started outside the sandbox.
