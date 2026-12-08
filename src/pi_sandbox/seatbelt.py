@@ -24,11 +24,11 @@ PI_FILES = (
     'loadout.json',
 )
 PS_RULE = '(allow process-exec (literal "/bin/ps") (with no-sandbox))'
-HOST_SOCKET_RULE = (
-    r'(deny file-read-data file-write* network-outbound (regex'
-    r' #"^/private/tmp/(tmux|piab)-[^/]*(/|$)"'
+HOST_SOCKET_REGEX = (
+    r'(regex'
+    r' #"^/private/tmp/(tmux|piab|herdr)-[^/]*(/|$)"'
     r' #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|vscode-git|ssh-askpass)-[^/]*(/|$)"'
-    r' #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)"))'
+    r' #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)")'
 )
 CHROME_RULE = (
     r'(allow mach-register'
@@ -43,6 +43,33 @@ CHROME_RULE = (
 
 def quote(value: str | Path) -> str:
     return '"' + str(value).replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def host_socket_rules(paths: Paths) -> list[str]:
+    # A read deny does not stop connect(): only network-outbound on the path does.
+    # Herdr TUI's config.toml stays readable when a profile grants it, never writable.
+    configs = dict.fromkeys([paths.home / '.config', paths.config])
+    states = dict.fromkeys([paths.home / '.local/state', paths.state])
+    tui = [root / 'herdr' for root in configs]
+    herdr = [
+        *(root / name for root in configs for name in ('herdr-core', 'herdr-app')),
+        *(root / name for root in states for name in ('herdr', 'herdr-core')),
+        *([paths.runtime / 'herdr-core'] if paths.runtime else []),
+    ]
+    selectors = [
+        HOST_SOCKET_REGEX,
+        *(f'(subpath {quote(p)})' for p in herdr),
+        *(
+            f'(require-all (subpath {quote(p)}) (require-not (literal {quote(p / "config.toml")})))'
+            for p in tui
+        ),
+    ]
+    return [
+        '(deny file-read-data file-write* network-outbound ' + ' '.join(selectors) + ')',
+        '(deny file-write* network-outbound '
+        + ' '.join(f'(literal {quote(p / "config.toml")})' for p in tui)
+        + ')',
+    ]
 
 
 def static_rules(paths: Paths, protected: list[str]) -> list[str]:
@@ -75,7 +102,7 @@ def static_rules(paths: Paths, protected: list[str]) -> list[str]:
         '(allow ipc-sysv-sem)',
         CHROME_RULE,
         '(allow iokit-open (iokit-user-client-class "RootDomainUserClient"))',
-        HOST_SOCKET_RULE,
+        *host_socket_rules(paths),
     ]
 
 

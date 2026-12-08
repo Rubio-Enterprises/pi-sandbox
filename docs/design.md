@@ -397,9 +397,18 @@ through nono 0.80's final platform-override merge. Later SBPL rules win.
   services; allow `ipc-sysv-sem`; allow Chrome/Chrome for Testing/Chromium rendezvous and
   crashpad Mach registration; allow `iokit-open RootDomainUserClient`.
 - Host-control sockets:
-  `(deny file-read-data file-write* network-outbound (regex #"^/private/tmp/(tmux|piab)-[^/]*(/|$)" #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|vscode-git|ssh-askpass)-[^/]*(/|$)" #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)"))`.
+  `(deny file-read-data file-write* network-outbound (regex #"^/private/tmp/(tmux|piab|herdr)-[^/]*(/|$)" #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|vscode-git|ssh-askpass)-[^/]*(/|$)" #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)") <herdr folders>)`.
   These are raw regexes, not native deny globs: nono resolves a native glob by walking its parent
   recursively on every launch, which costs minutes under `/private/tmp` and `$TMPDIR`.
+  `<herdr folders>` are subpaths, under both `~/.config` and `$XDG_CONFIG_HOME` and both
+  `~/.local/state` and `$XDG_STATE_HOME`: `herdr-core` and `herdr-app` (config), `herdr` and
+  `herdr-core` (state), `$XDG_RUNTIME_DIR/herdr-core` when that variable is set, and the Herdr
+  TUI's `herdr` config folder except its `config.toml`. A read deny does not stop `connect()`;
+  only `network-outbound` on the path does, so every Herdr control socket needs this rule.
+  A second rule, `(deny file-write* network-outbound (literal <config>/herdr/config.toml))`,
+  keeps that file unwritable (its `keys.command` entries run outside the sandbox) while a
+  Sandbox Profile may still grant it read-only. A socket moved elsewhere (`HERDR_SOCKET_PATH`,
+  `HC_SOCKET`, a config `socket`) is not covered.
 
 **Dynamic rules, applied before the static floors:** Git rules for the workdir (deny writes to
 each resolved `config`,
