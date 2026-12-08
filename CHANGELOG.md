@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.4](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.3...v0.3.4) (2026-12-08)
+
+
+### Bug Fixes
+
+* deny zellij's sockets, session layouts and web tokens in the seatbelt floor ([#80](https://github.com/Rubio-Enterprises/pi-sandbox/issues/80)) ([378bb49](https://github.com/Rubio-Enterprises/pi-sandbox/commit/378bb491af3e7a98eb7944b3f9110a91bffc8bd1))
+
 ## [0.3.3](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.2...v0.3.3) (2026-12-08)
 
 
