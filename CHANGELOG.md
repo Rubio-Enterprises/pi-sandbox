@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.2...v0.3.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* deny herdr's control sockets and folders in the seatbelt floor ([#78](https://github.com/Rubio-Enterprises/pi-sandbox/issues/78)) ([e174401](https://github.com/Rubio-Enterprises/pi-sandbox/commit/e174401ffeaa7fd595a2a158d5f60e9812f8c06f))
+
 ## [0.3.2](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.1...v0.3.2) (2026-11-25)
 
 
