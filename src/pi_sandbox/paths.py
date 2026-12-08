@@ -23,6 +23,7 @@ class Paths:
     state: Path
     cache: Path
     root: Path
+    runtime: Path | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Paths:
@@ -43,6 +44,7 @@ class Paths:
             roots[2],
             roots[3],
             Path(env.get('PI_SANDBOX_CONFIG_DIR') or roots[0] / 'pi-sandbox').absolute(),
+            Path(runtime).absolute() if (runtime := env.get('XDG_RUNTIME_DIR')) else None,
         )
 
     @property

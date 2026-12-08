@@ -9,16 +9,17 @@ from pi_sandbox.git import Git
 from pi_sandbox.hooks import run
 from pi_sandbox.integrations import Grants, grants
 from pi_sandbox.linux import native_paths, validate_grants
+from pi_sandbox.paths import Paths
 from pi_sandbox.platform import Platform
 from pi_sandbox.profile import keychain_safe
 from pi_sandbox.seatbelt import (
     CHROME_RULE,
-    HOST_SOCKET_RULE,
     PI_DIRS,
     PI_FILES,
     PS_RULE,
     git_rules,
     host_rules,
+    host_socket_rules,
     quote,
     static_rules,
 )
@@ -50,7 +51,7 @@ def test_static_rule_text_order_and_selectors(paths):
         '(deny process-exec (literal "/usr/bin/open") (literal "/usr/bin/osascript"))',
         PS_RULE,
     ]
-    assert rules[-1] == HOST_SOCKET_RULE and rules[-3] == CHROME_RULE
+    assert rules[-2:] == host_socket_rules(paths) and rules[-4] == CHROME_RULE
     assert all(str(paths.home / directory) in rules[0] for directory in PI_DIRS)
     assert all(str(paths.home / '.pi/agent' / name) in rules[0] for name in PI_FILES)
     assert r'(regex #"/\.git/hooks(/|$)")' in rules[0]
@@ -59,6 +60,47 @@ def test_static_rule_text_order_and_selectors(paths):
         in rules[0]
     )
     assert not [r for r in rules if r.startswith('(allow') and 'Keychains' in r]
+
+
+def test_host_socket_rules_cover_herdr_folders(paths):
+    read, write = host_socket_rules(paths)
+    assert read.startswith('(deny file-read-data file-write* network-outbound (regex')
+    assert r'#"^/private/tmp/(tmux|piab|herdr)-[^/]*(/|$)"' in read
+    assert r'T/(herdr|vscode-git|ssh-askpass)-[^/]*(/|$)"' in read
+    for relative in (
+        '.config/herdr-core',
+        '.config/herdr-app',
+        '.local/state/herdr',
+        '.local/state/herdr-core',
+    ):
+        assert f'(subpath {quote(paths.home / relative)})' in read
+    tui = paths.home / '.config/herdr'
+    assert (
+        f'(require-all (subpath {quote(tui)}) (require-not (literal {quote(tui / "config.toml")})))'
+    ) in read
+    assert write == f'(deny file-write* network-outbound (literal {quote(tui / "config.toml")}))'
+    assert 'zellij' not in read
+
+
+def test_host_socket_rules_follow_xdg_roots(paths):
+    moved = Paths.from_env(
+        {
+            'HOME': str(paths.home),
+            'XDG_CONFIG_HOME': '/xdg/config',
+            'XDG_STATE_HOME': '/xdg/state',
+            'XDG_RUNTIME_DIR': '/xdg/run',
+        }
+    )
+    read, write = host_socket_rules(moved)
+    for root in (paths.home / '.config', Path('/xdg/config')):
+        for name in ('herdr-core', 'herdr-app'):
+            assert f'(subpath {quote(root / name)})' in read
+        assert f'(literal {quote(root / "herdr/config.toml")})' in write
+    for root in (paths.home / '.local/state', Path('/xdg/state')):
+        for name in ('herdr', 'herdr-core'):
+            assert f'(subpath {quote(root / name)})' in read
+    assert '(subpath "/xdg/run/herdr-core")' in read
+    assert '/xdg/run' not in host_socket_rules(paths)[0]
 
 
 @pytest.mark.parametrize(

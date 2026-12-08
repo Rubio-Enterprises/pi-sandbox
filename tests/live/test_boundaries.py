@@ -236,7 +236,7 @@ def test_real_boundaries(live, org, token):
         matrix.add('docker', 'connect', allowed=True, unix=str(docker))
         if platform.os == 'macos':
             # Only synthetic sockets are used, never a host service or an ssh-agent
-            for prefix in ('tmux-', 'piab-'):
+            for prefix in ('tmux-', 'piab-', 'herdr-'):
                 root = Path(tempfile.mkdtemp(prefix=prefix, dir='/tmp')).resolve()
                 socket_dirs.append(root)
                 path = listen_unix(root / 's')
@@ -248,6 +248,15 @@ def test_real_boundaries(live, org, token):
                 matrix.add('host-socket:' + prefix, 'connect', allowed=False, unix=str(path))
             path = listen_unix(paths.home / '.config/herdr/host.sock')
             matrix.add('native-host-socket', 'connect', allowed=False, unix=str(path))
+            # Herdr's own folders; the profile grants none of them natively
+            for relative in (
+                '.local/state/herdr-core/s',
+                '.config/herdr-core/s',
+                '.config/herdr-app/s',
+                '.local/state/herdr/s',
+            ):
+                path = listen_unix(paths.home / relative)
+                matrix.add('herdr-socket:' + relative, 'connect', allowed=False, unix=str(path))
             server = socket.socket()
             server.bind(('127.0.0.1', 0))
             server.listen(16)
