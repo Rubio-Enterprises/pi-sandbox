@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -101,6 +102,44 @@ def test_host_socket_rules_follow_zellij_socket_dir(paths, tmp_path):
     assert f'(subpath {quote(real.resolve())})' in read
     # Zellij on macOS keeps its cache and data under ~/Library whatever XDG says
     assert '/xdg/' not in read
+    assert str(real) not in host_socket_rules(Paths.from_env(env))[0]
+
+
+def test_host_socket_rules_cover_collie_folders(paths):
+    read, write = host_socket_rules(paths)
+    for relative in ('.local/state/collie', '.config/collie', '.collie'):
+        assert f'(subpath {quote(paths.home / relative)})' in read
+    # Another instance's state folder: under ~/.local/state, named collie-<name>
+    state = paths.home / '.local/state'
+    (instances,) = re.findall(
+        rf'\(require-all \(subpath {re.escape(quote(state))}\) \(regex #"([^"]*)"\)\)', read
+    )
+    regex = re.compile(instances)
+    assert regex.search(f'{state}/collie-next/walky/sock')
+    assert regex.search(f'{state}/collie-next')
+    assert not regex.search(f'{state}/collier/sock')
+    assert not regex.search(f'{state}/collie/walky/sock')
+    assert 'collie' not in write
+
+
+def test_host_socket_rules_follow_collie_variables(paths, tmp_path):
+    real = tmp_path / 'real'
+    real.mkdir()
+    (tmp_path / 'link').symlink_to(real)
+    env = {
+        'HOME': str(paths.home),
+        'XDG_STATE_HOME': '/xdg/state',
+        'XDG_CONFIG_HOME': '/xdg/config',
+    }
+    moved = Paths.from_env(
+        env | {'COLLIE_STATE_DIR': str(tmp_path / 'link'), 'HERDR_PLUGIN_CONFIG_DIR': '/plugin'}
+    )
+    read = host_socket_rules(moved)[0]
+    assert f'(subpath {quote(tmp_path / "link")})' in read
+    assert f'(subpath {quote(real.resolve())})' in read
+    assert '(subpath "/plugin")' in read
+    # Collie keeps its folders under home whatever XDG says
+    assert '/xdg/state/collie' not in read and '/xdg/config/collie' not in read
     assert str(real) not in host_socket_rules(Paths.from_env(env))[0]
 
 

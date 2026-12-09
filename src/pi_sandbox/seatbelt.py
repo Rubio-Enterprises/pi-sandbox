@@ -30,6 +30,7 @@ HOST_SOCKET_REGEX = (
     r' #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|zellij|vscode-git|ssh-askpass)-[^/]*(/|$)"'
     r' #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)")'
 )
+COLLIE_INSTANCE_REGEX = r'#"/\.local/state/collie-[^/]*(/|$)"'
 CHROME_RULE = (
     r'(allow mach-register'
     r' (global-name-regex #"^com\.google\.Chrome\.MachPortRendezvousServer\.")'
@@ -65,9 +66,22 @@ def host_socket_rules(paths: Paths) -> list[str]:
     ]
     if sockets := paths.zellij_sockets:
         zellij += dict.fromkeys([sockets, sockets.resolve()])
+    # Collie, a phone client for herdr-core, ignores the XDG variables too. Its state folder holds
+    # the WalkyTalky and permission-hold sockets, which take no token, and its config folders the
+    # launchers and tricks it runs as the person. Another instance keeps its state in collie-<name>.
+    collie_state = paths.home / '.local/state'
+    collie = [
+        collie_state / 'collie',
+        paths.home / '.config/collie',
+        paths.home / '.collie',
+    ]
+    for moved in (paths.collie_state, paths.collie_config):
+        if moved:
+            collie += dict.fromkeys([moved, moved.resolve()])
     selectors = [
         HOST_SOCKET_REGEX,
-        *(f'(subpath {quote(p)})' for p in [*herdr, *zellij]),
+        *(f'(subpath {quote(p)})' for p in dict.fromkeys([*herdr, *zellij, *collie])),
+        f'(require-all (subpath {quote(collie_state)}) (regex {COLLIE_INSTANCE_REGEX}))',
         *(
             f'(require-all (subpath {quote(p)}) (require-not (literal {quote(p / "config.toml")})))'
             for p in tui

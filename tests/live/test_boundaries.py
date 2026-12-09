@@ -222,6 +222,7 @@ def test_real_boundaries(live, org, token):
         )
     listeners, socket_paths, socket_dirs = [], [], []
     zellij_sockets = fixture.root / 'zellij-sockets'
+    collie_state = fixture.root / 'collie-state'
     zellij_folders = [
         paths.home / 'Library/Caches/org.Zellij-Contributors.Zellij',
         paths.home / 'Library/Application Support/org.Zellij-Contributors.Zellij',
@@ -264,6 +265,17 @@ def test_real_boundaries(live, org, token):
             ):
                 path = listen_unix(paths.home / relative)
                 matrix.add('herdr-socket:' + relative, 'connect', allowed=False, unix=str(path))
+            # Collie's state and config folders, another instance's, and a moved state folder
+            for relative in (
+                '.local/state/collie/s',
+                '.local/state/collie-next/s',
+                '.config/collie/s',
+                '.collie/s',
+            ):
+                path = listen_unix(paths.home / relative)
+                matrix.add('collie-socket:' + relative, 'connect', allowed=False, unix=str(path))
+            path = listen_unix(collie_state / 's')
+            matrix.add('collie-state-dir', 'connect', allowed=False, unix=str(path))
             # Zellij: a moved socket folder, and its session layouts and web tokens even
             # where a grant covers them
             path = listen_unix(zellij_sockets / 'contract_version_1/s')
@@ -307,6 +319,7 @@ def test_real_boundaries(live, org, token):
             'SSH_AUTH_SOCK': '/human',
             'HERDR_ENV': '1',
             'ZELLIJ_SOCKET_DIR': str(zellij_sockets),
+            'COLLIE_STATE_DIR': str(collie_state),
             'TMUX': 'host',
             'TMUX_PANE': '%1',
             'PI_ASK_USER_ALLOW_COMMENT': 'true',
