@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.7](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.6...v0.3.7) (2026-12-09)
+
+
+### Features
+
+* run a sandboxed session's helpers as its nested herdr-core terminals ([#89](https://github.com/Rubio-Enterprises/pi-sandbox/issues/89)) ([eaf3265](https://github.com/Rubio-Enterprises/pi-sandbox/commit/eaf3265ab52bf7292eb7d87f7bbb30bff6381275))
+
 ## [0.3.6](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.5...v0.3.6) (2026-12-09)
 
 
