@@ -20,6 +20,7 @@ from pi_sandbox import (
     herdr_core,
     hooks,
     integrations,
+    leftovers,
     linux,
     pack,
     profile,
@@ -30,7 +31,15 @@ from pi_sandbox.cli import Arguments, message, workdir
 from pi_sandbox.config import Config, resolve
 from pi_sandbox.git import Git, identity, query
 from pi_sandbox.integrations import Grants
-from pi_sandbox.paths import Paths, atomic_json, private_dir, temporary_dir
+from pi_sandbox.paths import (
+    Paths,
+    atomic_json,
+    open_private_root,
+    owned_directory,
+    private_dir,
+    remove_private_tree,
+    temporary_dir,
+)
 from pi_sandbox.platform import Platform
 
 
@@ -215,49 +224,6 @@ def grants(config: Config, platform: Platform, plan: Plan, *, github: bool, crea
     return result
 
 
-def owned_directory(parent: int, name: str) -> int:
-    info = os.stat(name, dir_fd=parent, follow_symlinks=False)
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid():
-        raise OSError(f'refusing cleanup of unowned or aliased directory: {name}')
-    os.chmod(name, stat.S_IMODE(info.st_mode) | 0o700, dir_fd=parent, follow_symlinks=False)
-    return os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
-
-
-def open_private_root(root: Path) -> int:
-    parent = os.open(root.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        return owned_directory(parent, root.name)
-    finally:
-        os.close(parent)
-
-
-def remove_entry(parent: int, name: str) -> None:
-    info = os.stat(name, dir_fd=parent, follow_symlinks=False)
-    if stat.S_ISDIR(info.st_mode):
-        fd = owned_directory(parent, name)
-        try:
-            for child_name in os.listdir(fd):
-                remove_entry(fd, child_name)
-        finally:
-            os.close(fd)
-        os.rmdir(name, dir_fd=parent)
-    else:
-        os.unlink(name, dir_fd=parent)
-
-
-def remove_private_tree(root: Path | None) -> None:
-    if root is None:
-        return
-    try:
-        fd = os.open(root.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            remove_entry(fd, root.name)
-        finally:
-            os.close(fd)
-    except FileNotFoundError:
-        pass
-
-
 def cleanup_step(action: Callable[[Path | None], None], root: Path | None) -> None:
     try:
         action(root)
@@ -410,10 +376,13 @@ def launch(args: Arguments, platform: Platform) -> int:
     browser: Path | None = None
     tmux: Path | None = None
     server: gateway.Server | None = None
+    owner: int | None = None
     pins: list[int] = []
     with signals():
         try:
+            leftovers.sweep(paths.launch_state)
             launch_dir = temporary_dir(paths.launch_state, 'launch.')
+            owner = leftovers.own(launch_dir)
             script = render_wrapper(config, platform, args, pi, launch_dir)
             pins = profile.sync(config, pin=True)
             atomic_json(launch_dir / 'engine.json', prefix(config, planned))
@@ -432,6 +401,7 @@ def launch(args: Arguments, platform: Platform) -> int:
                 private_dir(path)
             browser = temporary_dir(Path('/tmp'), 'sab.')
             tmux = temporary_dir(Path('/tmp'), 'pst.')
+            leftovers.record(launch_dir, [browser, tmux], host[0] if host else None)
             private_rw = [
                 str(launch_dir / 'gh'),
                 str(launch_dir / 'docker'),
@@ -544,6 +514,8 @@ def launch(args: Arguments, platform: Platform) -> int:
                     try:
                         cleanup_step(remove_private_tree, launch_dir)
                     finally:
+                        if owner is not None:
+                            os.close(owner)
                         profile.release(pins)
 
 

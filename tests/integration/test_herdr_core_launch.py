@@ -32,23 +32,15 @@ def reply(keep):
 
 
 @pytest.mark.parametrize('os_name', ['macos', 'linux'])
-def test_a_kept_terminal_refuses_before_anything_is_made(fixture, os_name):
-    with fake_core(reply(True)) as (core, _, _):
-        result = fixture.run(os_name, extra={'HC_TERMINAL_SOCKET': core, 'HC_TERMINAL_ID': 't7'})
-    assert result.returncode == 2
-    assert 'refusing to run in kept herdr-core terminal t7' in result.stderr
-    assert not (fixture.out / 'capture.json').exists()
-    assert not fixture.paths.launch_state.exists() or not any(fixture.paths.launch_state.iterdir())
-
-
-def test_a_terminal_that_is_not_kept_launches_without_the_resume_key(fixture):
-    with fake_core(reply(False)) as (core, requests, _):
+@pytest.mark.parametrize('keep', [True, False])
+def test_a_terminal_kept_or_not_launches_without_the_resume_key(fixture, os_name, keep):
+    with fake_core(reply(keep)) as (core, requests, _):
         result = fixture.run(
-            'linux',
+            os_name,
             extra={'HC_TERMINAL_SOCKET': core, 'HC_TERMINAL_ID': 't7', 'OSC7577_TOKEN': 'key'},
         )
     assert result.returncode == 0, result.stderr
-    assert [r['method'] for r in requests] == ['terminal.get']
+    assert requests[0]['method'] == 'terminal.get'
     assert 'OSC7577_TOKEN' not in fixture.capture()['env']
 
 

@@ -294,8 +294,11 @@ The controller's `profile` preview executes neither hooks nor credentials.
   nested under its own, through a gateway that wraps each in this launch's sandbox and
   ends them with it; see [design](docs/design.md#herdr-core-gateway-macos).
   This does not constrain commands started outside the sandbox.
-- pi-sandbox refuses to run in a kept herdr-core terminal (`hc run --keep`):
-  herdr-core could bring it back outside the sandbox. Use `hc run` without `--keep`.
+- In a herdr-core terminal, kept or not, pi-sandbox drops the key that signs a resume command
+  before anything starts, so herdr-core brings the terminal back as a plain login shell,
+  never as a command from the sandbox. A helper terminal is never kept.
+- A launch killed outright (`hc kill` once its grace period ends) cannot remove its folders
+  and helper terminals; the next launch removes them once nothing uses them.
 - Herdr's Pi integration cannot report from inside the sandbox, so Herdr
   reads the pane's state from the screen and does not show a waiting
   question as blocked unless a Pi extension and a matching Herdr detection

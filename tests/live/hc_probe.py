@@ -42,7 +42,10 @@ report = {
     'pid': os.getpid(),
     'terminal': me,
     'token': 'OSC7577_TOKEN' in os.environ,
-    'env': {k: os.environ.get(k) for k in ('HC_SOCKET', 'HC_TERMINAL_SOCKET', 'NONO_CAP_FILE')},
+    'env': {
+        k: os.environ.get(k)
+        for k in ('HC_SOCKET', 'HC_TERMINAL_SOCKET', 'NONO_CAP_FILE', 'AGENT_BROWSER_SOCKET_DIR')
+    },
     'home_write': written(Path.home() / f'escaped-{role}'),
     'folder_write': written(probe / f'{role}.written'),
 }

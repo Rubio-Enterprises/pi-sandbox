@@ -4,7 +4,6 @@ import sys
 
 import pytest
 
-from pi_sandbox import Refusal
 from pi_sandbox.herdr_core import terminal
 from tests.support import REPO, fake_core
 
@@ -13,17 +12,12 @@ def env(core, address='t1'):
     return {'HC_TERMINAL_SOCKET': core, 'HC_TERMINAL_ID': address}
 
 
-def test_refuses_a_kept_terminal():
-    with fake_core({'result': {'address': 't1', 'keep': True}}) as (core, requests, _):
-        with pytest.raises(Refusal, match=r'kept herdr-core terminal t1: .* without --keep'):
-            terminal(env(core))
-    assert [(r['method'], r['params']) for r in requests] == [('terminal.get', {'terminal': 't1'})]
-
-
-def test_a_terminal_that_is_not_kept_is_the_launch_s():
-    with fake_core({'result': {'address': 't1', 'keep': False}}) as (core, requests, _):
+@pytest.mark.parametrize('keep', [True, False])
+def test_a_terminal_its_core_knows_is_the_launch_s_kept_or_not(keep):
+    # The dropped resume key keeps a kept terminal from coming back as anything but a plain shell
+    with fake_core({'result': {'address': 't1', 'keep': keep}}) as (core, requests, _):
         assert terminal(env(core)) == (core, 't1')
-    assert len(requests) == 1
+    assert [(r['method'], r['params']) for r in requests] == [('terminal.get', {'terminal': 't1'})]
 
 
 def test_a_terminal_the_core_does_not_know_launches_as_outside():
