@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.6](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.5...v0.3.6) (2026-12-09)
+
+
+### Bug Fixes
+
+* deny betterwright's daemon sockets in the seatbelt floor ([#86](https://github.com/Rubio-Enterprises/pi-sandbox/issues/86)) ([2be9281](https://github.com/Rubio-Enterprises/pi-sandbox/commit/2be9281e96ce778658ab522a40f2319934652c05))
+* refuse kept herdr-core terminals and drop their resume key ([#88](https://github.com/Rubio-Enterprises/pi-sandbox/issues/88)) ([066fe46](https://github.com/Rubio-Enterprises/pi-sandbox/commit/066fe4637a8b98d500137529b00a8bcf9bf885b6))
+
 ## [0.3.5](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.4...v0.3.5) (2026-12-09)
 
 
