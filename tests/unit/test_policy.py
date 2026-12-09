@@ -66,8 +66,8 @@ def test_static_rule_text_order_and_selectors(paths):
 def test_host_socket_rules_cover_herdr_folders(paths):
     read, write = host_socket_rules(paths)
     assert read.startswith('(deny file-read-data file-write* network-outbound (regex')
-    assert r'#"^/private/tmp/(tmux|piab|herdr|zellij)-[^/]*(/|$)"' in read
-    assert r'T/(herdr|zellij|vscode-git|ssh-askpass)-[^/]*(/|$)"' in read
+    assert r'#"^/private/tmp/(tmux|piab|herdr|zellij|betterwright)-[^/]*(/|$)"' in read
+    assert r'T/' r'(herdr|zellij|betterwright|vscode-git|ssh-askpass)-[^/]*(/|$)"' in read
     for relative in (
         '.config/herdr-core',
         '.config/herdr-app',
@@ -141,6 +141,28 @@ def test_host_socket_rules_follow_collie_variables(paths, tmp_path):
     # Collie keeps its folders under home whatever XDG says
     assert '/xdg/state/collie' not in read and '/xdg/config/collie' not in read
     assert str(real) not in host_socket_rules(Paths.from_env(env))[0]
+
+
+def test_host_socket_rules_cover_betterwright(paths, tmp_path):
+    read = host_socket_rules(paths)[0]
+    assert f'(subpath {quote(paths.home / ".betterwright")})' in read
+    # The daemon's fallback socket folder, os.tmpdir()/betterwright-<uid>
+    (regexes,) = re.findall(r'^\(deny [^(]*\(regex((?: #"[^"]*")+)\)', read)
+    patterns = [re.compile(p) for p in re.findall(r'#"([^"]*)"', regexes)]
+    for path in (
+        '/private/tmp/betterwright-501/0123456789abcdef.sock',
+        '/private/var/folders/r_/h75j/T/betterwright-501',
+    ):
+        assert any(p.search(path) for p in patterns), path
+    assert not any(p.search('/private/tmp/betterwrighter/s') for p in patterns)
+    real = tmp_path / 'real'
+    real.mkdir()
+    (tmp_path / 'link').symlink_to(real)
+    env = {'HOME': str(paths.home)}
+    moved = host_socket_rules(Paths.from_env(env | {'BETTERWRIGHT_HOME': str(tmp_path / 'link')}))
+    assert f'(subpath {quote(tmp_path / "link")})' in moved[0]
+    assert f'(subpath {quote(real.resolve())})' in moved[0]
+    assert str(real) not in host_socket_rules(Paths.from_env(env | {'BETTERWRIGHT_HOME': ' '}))[0]
 
 
 def test_host_socket_rules_follow_xdg_roots(paths):
