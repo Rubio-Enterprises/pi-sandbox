@@ -397,7 +397,7 @@ through nono 0.80's final platform-override merge. Later SBPL rules win.
   services; allow `ipc-sysv-sem`; allow Chrome/Chrome for Testing/Chromium rendezvous and
   crashpad Mach registration; allow `iokit-open RootDomainUserClient`.
 - Host-control sockets:
-  `(deny file-read-data file-write* network-outbound (regex #"^/private/tmp/(tmux|piab|herdr|zellij)-[^/]*(/|$)" #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|zellij|vscode-git|ssh-askpass)-[^/]*(/|$)" #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)") <herdr folders> <zellij folders>)`.
+  `(deny file-read-data file-write* network-outbound (regex #"^/private/tmp/(tmux|piab|herdr|zellij)-[^/]*(/|$)" #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|zellij|vscode-git|ssh-askpass)-[^/]*(/|$)" #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)") <herdr folders> <zellij folders> <collie folders>)`.
   These are raw regexes, not native deny globs: nono resolves a native glob by walking its parent
   recursively on every launch, which costs minutes under `/private/tmp` and `$TMPDIR`.
   `<herdr folders>` are subpaths, under both `~/.config` and `$XDG_CONFIG_HOME` and both
@@ -417,6 +417,14 @@ through nono 0.80's final platform-override merge. Later SBPL rules win.
   `/tmp/zellij-<uid>` without `TMPDIR`, is in the regex. Zellij on macOS ignores the XDG
   variables, so they add no Zellij paths. A `ZELLIJ_SOCKET_DIR` set only for the Zellij server,
   not in the launch environment, is not covered.
+  `<collie folders>` are subpaths: `~/.local/state/collie` (the WalkyTalky and permission-hold
+  sockets, which take no token, and the CLI's read key), `~/.config/collie` (its `.env`,
+  launchers and tricks), `~/.collie` (its machine settings), `$COLLIE_STATE_DIR` and
+  `$HERDR_PLUGIN_CONFIG_DIR` with their real paths when the launch environment sets them, and
+  `(require-all (subpath ~/.local/state) (regex #"/\.local/state/collie-[^/]*(/|$)"))` for
+  another instance's state folder. Collie ignores the XDG variables. Its TCP port is not
+  covered: loopback TCP stays open, and the port needs a paired device's token for every read
+  and write.
 
 **Dynamic rules, applied before the static floors:** Git rules for the workdir (deny writes to
 each resolved `config`,

@@ -25,6 +25,8 @@ class Paths:
     root: Path
     runtime: Path | None = None
     zellij_sockets: Path | None = None
+    collie_state: Path | None = None
+    collie_config: Path | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Paths:
@@ -47,6 +49,8 @@ class Paths:
             Path(env.get('PI_SANDBOX_CONFIG_DIR') or roots[0] / 'pi-sandbox').absolute(),
             Path(runtime).absolute() if (runtime := env.get('XDG_RUNTIME_DIR')) else None,
             Path(sockets).absolute() if (sockets := env.get('ZELLIJ_SOCKET_DIR')) else None,
+            Path(state).absolute() if (state := env.get('COLLIE_STATE_DIR')) else None,
+            Path(config).absolute() if (config := env.get('HERDR_PLUGIN_CONFIG_DIR')) else None,
         )
 
     @property
