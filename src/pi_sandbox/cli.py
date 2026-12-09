@@ -95,6 +95,11 @@ def message(value: str) -> None:
 def main(argv: list[str] | None = None, *, platform: Platform | None = None) -> int:
     from pi_sandbox.launch import InterruptedError, launch
 
+    if 'OSC7577_TOKEN' in os.environ and argv is None:
+        # Started in a herdr-core terminal: its resume key must not stay in this process's
+        # environment, which `ps -E` shows to the sandbox.
+        env = {k: v for k, v in os.environ.items() if k != 'OSC7577_TOKEN'}
+        os.execve(sys.executable, sys.orig_argv, env)  # noqa: S606 - this same command again
     try:
         if os.environ.get('NONO_CAP_FILE'):
             raise Refusal('already inside a sandbox')

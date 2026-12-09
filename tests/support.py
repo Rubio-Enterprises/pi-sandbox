@@ -1,8 +1,13 @@
 import hashlib
 import json
 import os
+import shutil
+import socketserver
 import subprocess
 import sys
+import tempfile
+import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +30,29 @@ def executable(path, content):
     file(path, content)
     path.chmod(0o755)
     return path
+
+
+@contextmanager
+def fake_core(reply):
+    """A herdr-core stand-in answering every request with `reply`: (socket path, requests seen)."""
+    requests = []
+
+    class Handler(socketserver.StreamRequestHandler):
+        def handle(self):
+            requests.append(json.loads(self.rfile.readline()))
+            self.wfile.write((json.dumps(reply) + '\n').encode())
+
+    # Short, so the socket path fits macOS's limit too
+    folder = Path(tempfile.mkdtemp(prefix='core.', dir='/tmp'))
+    server = socketserver.ThreadingUnixStreamServer(str(folder / 's'), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield str(folder / 's'), requests
+    finally:
+        server.shutdown()
+        server.server_close()
+        shutil.rmtree(folder)
 
 
 @pytest.fixture

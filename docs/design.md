@@ -322,7 +322,9 @@ Hook argv/inline programs are trusted policy, not inferred or rewritten by the e
 
 ## Launch sequence
 
-1. Refuse nested nono; split arguments; locate Pi/nono/Git.
+1. Refuse nested nono. When `OSC7577_TOKEN` is set, run the same command again without it.
+   Split arguments. In a herdr-core terminal (`HC_TERMINAL_SOCKET` and `HC_TERMINAL_ID`), ask
+   the core for it (`terminal.get`) and refuse a kept one. Locate Pi/nono/Git.
 2. Select the Sandbox Profile, load native user inheritance and merge Pi sidecars.
    Check nono version, pinned pack integrity and `pi.extensions`; choose the workdir (creating a
    new one under `workspace.workdir_root`) and validate the real workdir; compute the immutable graph.
@@ -472,6 +474,13 @@ variables from the host process that executes nono.
 
 Herdr integration stays disabled inside nono; its socket can control unsandboxed panes.
 Herdr must classify the pane by screen detection, which cannot see a waiting question.
+
+herdr-core brings a kept terminal back after its holder dies, running the argv of the last resume
+report signed with the terminal's `OSC7577_TOKEN`. The launcher's environment is visible to the
+sandbox through `ps -E`, so the launcher runs itself again without the token before anything
+else, and refuses a kept terminal outright. It launches when no core answers or the core does not
+know the terminal: nothing can bring the terminal back then, and the dropped token still stops a
+sandbox from naming what comes back later.
 TERM_PROGRAM still passes for an extension/detection-manifest pairing; the engine supplies neither.
 
 ## Pi wrapper and notice
