@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.8](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.7...v0.3.8) (2026-12-09)
+
+
+### Features
+
+* clear what a killed launch left and launch in kept terminals ([#91](https://github.com/Rubio-Enterprises/pi-sandbox/issues/91)) ([437d9a3](https://github.com/Rubio-Enterprises/pi-sandbox/commit/437d9a3935de599e674c44ecc9248bb25e4b9068))
+
 ## [0.3.7](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.6...v0.3.7) (2026-12-09)
 
 
