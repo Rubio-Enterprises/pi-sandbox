@@ -56,6 +56,7 @@ def build(
     credentials: Credentials,
     identity: tuple[str, str],
     workdir: Path,
+    gateway: Path | None = None,
 ) -> Environment:
     paths = config.paths
     cache = paths.private_cache
@@ -108,7 +109,14 @@ def build(
         env.pop('DOCKER_HOST', None)
         env.pop('TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE', None)
     own['JAVA_TOOL_OPTIONS'] = java
-    allow = [*own, 'AGENT_BROWSER_SKILLS_DIR', 'USERNAME']
+    if gateway is not None:
+        # hc reaches only this launch's gateway; HC_TERMINAL_ID names the caller's own terminal.
+        own.update(
+            HC_SOCKET=str(gateway),
+            HC_TERMINAL_SOCKET=str(gateway),
+            PI_SANDBOX_HC_GATEWAY=str(gateway),
+        )
+    allow = [*own, 'AGENT_BROWSER_SKILLS_DIR', 'USERNAME', *(['HC_TERMINAL_ID'] if gateway else [])]
     allow += [name for name in caller if name.startswith('PI_ASK_USER_')]
     clipboard = caller.get('PI_CLIPBOARD_OSC52', '')
     if not clipboard and any(

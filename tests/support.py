@@ -32,23 +32,76 @@ def executable(path, content):
     return path
 
 
+class Core:
+    """An in-memory herdr-core: terminals by address, and every request it was sent."""
+
+    def __init__(self):
+        self.terminals = {}
+        self.requests = []
+        self.started = 0
+
+    def add(self, name, labels=None, **fields):
+        self.started += 1
+        address = f't{self.started}'
+        self.terminals[address] = dict(
+            address=address, name=name, labels=labels or {}, state='live', keep=False, **fields
+        )
+        return address
+
+    def find(self, ref):
+        for terminal in self.terminals.values():
+            if ref and ref in (terminal['address'], terminal['name']):
+                return terminal
+        return None
+
+    def answer(self, method, params):
+        found = self.find(params.get('terminal'))
+        missing = {'code': -32000, 'message': 'no terminal', 'data': {'kind': 'not_found'}}
+        if method == 'terminal.run':
+            address = self.add(params.get('name'), params.get('labels'), params=params)
+            return {'result': {'terminal': self.terminals[address]}}
+        if method == 'terminal.list':
+            wanted = params.get('labels', {}).items()
+            return {
+                'result': {
+                    'terminals': [
+                        t
+                        for t in self.terminals.values()
+                        if wanted <= t['labels'].items()
+                        and (params.get('all') or t['state'] == 'live')
+                    ]
+                }
+            }
+        if found is None and ('terminal' in params or method != 'terminal.wait'):
+            return {'error': missing}
+        if method == 'terminal.kill':
+            found['state'] = 'finished'
+        if method == 'terminal.rm':
+            del self.terminals[found['address']]
+        return {'result': found if method in ('terminal.get', 'terminal.kill') else params}
+
+
 @contextmanager
-def fake_core(reply):
-    """A herdr-core stand-in answering every request with `reply`: (socket path, requests seen)."""
-    requests = []
+def fake_core(reply=None):
+    """A herdr-core stand-in on a socket: (its path, the requests it saw). It answers every request
+    with `reply`, or without one as the in-memory `Core` it yields third."""
+    core = Core()
 
     class Handler(socketserver.StreamRequestHandler):
         def handle(self):
-            requests.append(json.loads(self.rfile.readline()))
-            self.wfile.write((json.dumps(reply) + '\n').encode())
+            request = json.loads(self.rfile.readline())
+            core.requests.append(request)
+            answer = reply or core.answer(request['method'], request['params'])
+            self.wfile.write((json.dumps({'jsonrpc': '2.0', 'id': 1, **answer}) + '\n').encode())
 
     # Short, so the socket path fits macOS's limit too
     folder = Path(tempfile.mkdtemp(prefix='core.', dir='/tmp'))
     server = socketserver.ThreadingUnixStreamServer(str(folder / 's'), Handler)
+    server.daemon_threads = True
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        yield str(folder / 's'), requests
+        yield str(folder / 's'), core.requests, core
     finally:
         server.shutdown()
         server.server_close()

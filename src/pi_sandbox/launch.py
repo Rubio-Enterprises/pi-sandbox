@@ -16,6 +16,7 @@ from pi_sandbox import (
     Refusal,
     credentials,
     environment,
+    gateway,
     herdr_core,
     hooks,
     integrations,
@@ -383,9 +384,13 @@ def child(argv: list[str], env: dict[str, str], directory: Path) -> int:
 
 
 def launch(args: Arguments, platform: Platform) -> int:
-    herdr_core.refuse_kept(os.environ)
+    # On macOS, helpers of a session in a herdr-core terminal run as its nested terminals, through
+    # this launch's gateway; elsewhere they stay on the private tmux server.
+    host = herdr_core.terminal(os.environ)
+    if platform.os != 'macos':
+        host = None
     pi = tool('pi')
-    tool('nono')
+    nono = tool('nono')
     tool('git')
     paths = Paths.from_env(os.environ)
     config = resolve(paths, platform.os, selected=args.profile)
@@ -404,6 +409,7 @@ def launch(args: Arguments, platform: Platform) -> int:
     launch_dir: Path | None = None
     browser: Path | None = None
     tmux: Path | None = None
+    server: gateway.Server | None = None
     pins: list[int] = []
     with signals():
         try:
@@ -473,6 +479,7 @@ def launch(args: Arguments, platform: Platform) -> int:
                 creds,
                 ident,
                 planned.workdir,
+                tmux / 'hc.sock' if host else None,
             )
             rules = []
             if platform.os == 'macos':
@@ -489,6 +496,7 @@ def launch(args: Arguments, platform: Platform) -> int:
                     planned.runtime,
                     artifacts,
                     [*creds.notices, *extra_notices],
+                    hc=host is not None,
                 )
             )
             wrapper.write(launch_dir, script)
@@ -496,6 +504,16 @@ def launch(args: Arguments, platform: Platform) -> int:
             atomic_json(profile_path, profile.assemble(config, platform, current, env, rules))
             if platform.os == 'macos' and not creds.github:
                 profile.keychain_preflight(profile_path, planned.workdir, paths)
+            if host is not None:
+                core, terminal = host
+                roots = [*current.rw, *([str(planned.git.common)] if planned.git else [])]
+                helper = gateway.write_helper(launch_dir, env.inherited, nono)
+                server = gateway.Server(
+                    tmux / 'hc.sock',
+                    gateway.Gate(
+                        core, terminal, launch_dir.name, helper, roots, str(planned.workdir)
+                    ),
+                )
             argv = ['nono', 'wrap'] if platform.os == 'macos' else ['nono', 'run', '--silent']
             argv += ['--profile', str(profile_path), '--allow-cwd']
             for name in (['GH_TOKEN'] if creds.github else []) + list(creds.env):
@@ -513,6 +531,11 @@ def launch(args: Arguments, platform: Platform) -> int:
             for sig in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
                 signal.signal(sig, signal.SIG_IGN)
             try:
+                if server is not None:
+                    try:
+                        server.close()
+                    except Exception as error:
+                        message(f'cleanup of herdr-core helpers failed: {error}')
                 cleanup_step(cleanup_tmux, tmux)
             finally:
                 try:
