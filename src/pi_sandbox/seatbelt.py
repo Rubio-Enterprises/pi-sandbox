@@ -56,7 +56,11 @@ def host_socket_rules(paths: Paths) -> list[str]:
     herdr = [
         *(root / name for root in configs for name in ('herdr-core', 'herdr-app')),
         *(root / name for root in states for name in ('herdr', 'herdr-core')),
-        *([paths.runtime / 'herdr-core'] if paths.runtime else []),
+        *(
+            [paths.runtime / 'herdr-core', paths.runtime.resolve() / 'herdr-core']
+            if paths.runtime
+            else []
+        ),
     ]
     # Zellij on macOS ignores the XDG variables: its sockets sit in $TMPDIR/zellij-<uid>
     # (the regex) or $ZELLIJ_SOCKET_DIR, its session layouts in Caches, its web tokens in
