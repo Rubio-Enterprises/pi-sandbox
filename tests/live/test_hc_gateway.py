@@ -83,7 +83,7 @@ def core(live):
         shutil.rmtree(runtime, ignore_errors=True)
 
 
-@pytest.mark.parametrize('ending', ['hc kill', 'SIGTERM to the launcher'])
+@pytest.mark.parametrize('ending', ['hc kill', 'SIGTERM to the launcher', 'SIGKILL to the launch'])
 def test_helpers_are_sandboxed_nested_terminals_that_end_with_the_session(live, core, ending):
     hc, probe, socket_path = core
     other = hc('run', '--bg', '--json', '--name', 'other', '--', 'sleep', '600')['address']
@@ -140,36 +140,59 @@ def test_helpers_are_sandboxed_nested_terminals_that_end_with_the_session(live, 
     assert not list(live.paths.home.glob('escaped-*'))
     assert hc('get', other, '--json')['state'] == 'live'
     pids = [reports['helper']['pid'], reports['nested']['pid']]
+    launcher = hc('get', session, '--json')['pid']
     if ending == 'hc kill':
         hc('kill', session, '--json')
+    elif ending == 'SIGTERM to the launcher':
+        os.kill(launcher, signal.SIGTERM)
     else:
-        os.kill(hc('get', session, '--json')['pid'], signal.SIGTERM)
+        # As `hc kill` ends, when the launcher's cleanup takes longer than its grace period
+        os.killpg(os.getpgid(launcher), signal.SIGKILL)
     wait_for(lambda: all(gone(pid) for pid in pids), seconds=20)
     wait_for(lambda: hc('get', session, '--json')['state'] == 'finished')
     states = {t['name']: t['state'] for t in hc('ls', '--all', '--json')['terminals']}
     assert states['other'] == 'live'
-    if ending == 'hc kill':
-        # herdr-core ends a helper with its parent, and may end the launcher before it removes them
-        assert {states.get(name, 'finished') for name in ('probe-helper', 'probe-nested')} == {
-            'finished'
-        }
-    else:
+    launch = live.paths.launch_state / helper['labels'][LABEL]
+    roots = [
+        Path(reports['session']['env']['HC_SOCKET']).parent,
+        Path(reports['session']['env']['AGENT_BROWSER_SOCKET_DIR']),
+    ]
+    if ending == 'SIGTERM to the launcher':
         assert 'probe-helper' not in states and 'probe-nested' not in states
         assert not any(live.paths.launch_state.glob('launch.*'))
+        return
+    # herdr-core ends a helper with its parent; a killed launcher leaves its folders and helpers
+    assert {states.get(name, 'finished') for name in ('probe-helper', 'probe-nested')} == {
+        'finished'
+    }
+    if ending == 'SIGKILL to the launch':
+        assert [folder.exists() for folder in (launch, *roots)] == [True] * 3
+    next_launch_removes_what_the_killed_one_left(live, hc, launch, roots, ending)
 
 
-def test_a_kept_terminal_is_refused(live, core):
-    hc, _, _ = core
-    result = hc(
+def next_launch_removes_what_the_killed_one_left(live, hc, launch, roots, ending):
+    """A launch in a kept terminal runs, and first removes what the killed launch left."""
+    executable(live.bins / 'pi', '#!/bin/sh\nexit 0\n')
+    hc(
         'run',
+        '--bg',
+        '--json',
         '--keep',
         '--name',
-        'kept',
+        'next',
         '--',
         *LAUNCH,
         f'--workdir={live.repo}',
         READ,
         f'--add-dirs-ro={live.bins}',
-        check=False,
     )
-    assert 'refusing to run in kept herdr-core terminal' in result.stdout
+    assert hc('get', 'next', '--json')['keep']
+    wait_for(lambda: hc('get', 'next', '--json')['state'] == 'finished')
+    output = hc('read', 'next').stdout
+    assert hc('get', 'next', '--json')['exit_code'] == 0, output
+    if ending == 'SIGKILL to the launch':
+        assert f'removed what a killed launch left behind: {launch.name}' in output
+    assert not any(folder.exists() for folder in (launch, *roots))
+    names = {t['name'] for t in hc('ls', '--all', '--json')['terminals']}
+    assert not names & {'probe-helper', 'probe-nested'}
+    assert not any(live.paths.launch_state.glob('launch.*'))

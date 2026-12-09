@@ -80,7 +80,8 @@ merges sidecars; `profile.py` installs/pins/prunes snapshots and assembles nativ
 `launch.py` orchestrates. `paths.py`, `platform.py`, `git.py`, `linux.py`, `seatbelt.py`,
 `credentials.py`, `environment.py`, `integrations.py`, `hooks.py`, `wrapper.py` and `pack.py`
 keep their respective filesystem, platform, Git, policy, launch integration and cleanup concerns.
-`data/base-profile.json` is engine-installed. Tests are split into unit, integration and live tiers.
+`herdr_core.py` and `gateway.py` hold the herdr-core terminal and gateway; `leftovers.py` removes
+what a killed launch left behind. `data/base-profile.json` is engine-installed. Tests are split into unit, integration and live tiers.
 
 ## CLI
 
@@ -123,7 +124,7 @@ All controller subcommands accept `--profile NAME` with the same environment fal
 | Pi sidecars | `${PI_SANDBOX_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/pi-sandbox}/profiles/<name>.toml` |
 | Credentials | `<engine config root>/credentials` by default |
 | Host hook data/executables | `<engine config root>/host` when configured |
-| Launch state | `${XDG_STATE_HOME:-$HOME/.local/state}/pi-sandbox/launch.XXXXXXXX`, private and removed on exit |
+| Launch state | `${XDG_STATE_HOME:-$HOME/.local/state}/pi-sandbox/launch.XXXXXXXX`, private and removed on exit, or at a later start after a kill |
 | Private cache | `${XDG_CACHE_HOME:-$HOME/.cache}/pi-sandbox` |
 | Retained screenshots | `${XDG_STATE_HOME:-$HOME/.local/state}/agent-sandbox/artifacts/run.XXXXXXXX/screenshots` |
 | nono data | `${XDG_CONFIG_HOME:-$HOME/.config}/nono/{profiles,packages}` |
@@ -324,7 +325,7 @@ Hook argv/inline programs are trusted policy, not inferred or rewritten by the e
 
 1. Refuse nested nono. When `OSC7577_TOKEN` is set, run the same command again without it.
    Split arguments. In a herdr-core terminal (`HC_TERMINAL_SOCKET` and `HC_TERMINAL_ID`), ask
-   the core for it (`terminal.get`) and refuse a kept one. On macOS, a terminal its core knows
+   the core for it (`terminal.get`), kept or not. On macOS, a terminal its core knows
    gets the [herdr-core gateway](#herdr-core-gateway-macos). Locate Pi/nono/Git.
 2. Select the Sandbox Profile, load native user inheritance and merge Pi sidecars.
    Check nono version, pinned pack integrity and `pi.extensions`; choose the workdir (creating a
@@ -341,7 +342,10 @@ Hook argv/inline programs are trusted policy, not inferred or rewritten by the e
    Linux adds common objects/refs/logs and private worktree metadata RW, common metadata and
    main checkout RO. macOS adds @git:common-dir RW and @git:worktree RO, and an overridden
    XDG state mise directory RW.
-5. Resolve Git identity. Allocate private launch/artifact/runtime/browser/tmux roots.
+5. Resolve Git identity. Remove what killed launches left behind
+   ([Leftovers of a killed launch](#leftovers-of-a-killed-launch)). Allocate the private launch
+   root and mark it as this launcher's, then the artifact/runtime/browser/tmux roots, and record
+   the browser and tmux roots and the gateway's core in the mark.
    Render the Pi wrapper, refusing a `pi.extensions` entry that is not a readable regular file.
    Install/pin the complete snapshot graph; write the launch prefix; resolve a provisional
    native manifest before credentials. Use its RW grants to validate sidecar hook locations.
@@ -481,9 +485,9 @@ Herdr must classify the pane by screen detection, which cannot see a waiting que
 herdr-core brings a kept terminal back after its holder dies, running the argv of the last resume
 report signed with the terminal's `OSC7577_TOKEN`. The launcher's environment is visible to the
 sandbox through `ps -E`, so the launcher runs itself again without the token before anything
-else, and refuses a kept terminal outright. It launches when no core answers or the core does not
-know the terminal: nothing can bring the terminal back then, and the dropped token still stops a
-sandbox from naming what comes back later.
+else. Without the token no resume report is signed, so the core brings a kept terminal back as a
+plain login shell, never as a command the sandbox named; a launch runs in a kept terminal as in
+any other. A Herdr window keeps every terminal it shows.
 TERM_PROGRAM still passes for an extension/detection-manifest pairing; the engine supplies neither.
 
 ## herdr-core gateway (macOS)
@@ -504,7 +508,8 @@ The gateway forwards to the core:
   `herdr.*` and `pi-sandbox.*` labels dropped; `outlive_parent` false, so the core ends a helper
   with its parent. Only `name`, `no_notify`, `rm`, `size`, `display`, `wait` and `timeout` pass,
   so `env`, `keep`, `on` and `no_parent` never reach the core. `keep`, `on`, a cwd outside and
-  a foreign parent are refused.
+  a foreign parent are refused. A kept helper would come back after a reboot as a plain login
+  shell outside the sandbox, which the session could then type into with `terminal.send`.
 - `terminal.list`, filtered to the launch label.
 - `terminal.get`, `.read` and `.wait` on a helper or the session's own terminal; `.kill`, `.rm`,
   `.send`, `.keys` and `.interrupt` on a helper. A `caller` is a helper or the session's terminal.
@@ -522,7 +527,8 @@ reach a helper as they reach a tmux worker, in pi-subagent's launch environment.
 
 Cleanup closes the gateway, refusing later requests, then kills every terminal with the launch
 label at once and removes them. When the launcher is killed first, the core still ends each
-helper once its parent's program ends; only the private folders stay.
+helper once its parent's program ends; the finished helpers and the private folders stay until a
+later start removes them ([Leftovers of a killed launch](#leftovers-of-a-killed-launch)).
 
 ## Pi wrapper and notice
 
@@ -572,6 +578,32 @@ the parent's ignored disposition must not be inherited. Cleanup phases have
 independent finalizers and errors do not replace the child's status. Owned private
 directory permissions are recovered descriptor-relatively without following symlinks,
 including mode-000 tmux directories.
+
+### Leftovers of a killed launch
+
+A launcher killed outright cannot clean up: `hc kill` sends SIGKILL once its grace period ends,
+which can fall in the middle of ending helpers. So each launch marks its launch directory:
+`owner.lock`, which the launcher holds locked (`flock`) until its cleanup is done, and
+`owner.json`, naming its process group, its browser and tmux roots and, with the gateway, the
+core of its helpers. The lock file is locked before it is renamed into place, and the descriptor
+is not inherited, so only the launcher holds it.
+
+Each start, before it allocates its own launch directory, takes the lock of every earlier
+`launch.XXXXXXXX` it can without waiting. A launch whose lock it gets has ended. Its leftovers
+stay while anything still uses them: a process in its recorded process group (unless that is
+the new launcher's own group), a process whose arguments or environment name one of its folders
+(`ps -axww -E` on macOS, `/proc/<pid>/{cmdline,environ}` on Linux; a failed listing keeps them
+all), or a helper terminal with its label that is not finished. Otherwise the start removes its
+finished helper terminals (`terminal.list` by label, then `terminal.rm`; a core that is gone
+leaves none to remove, any other core error keeps everything), then its roots, accepting only
+`pst.`/`sab.` names directly under `/tmp`, then the launch directory, lock file last. Removal
+reuses the descriptor-relative, no-follow private-tree walk. An unmarked launch directory, from
+an older pi-sandbox or one still being made, is never touched. A failure is reported and never
+stops the launch.
+
+`lsof +D` was considered for "in use": on a busy Mac it took about 20 s and missed a listening
+Unix socket, while one `ps -E` listing takes about 0.2 s, and runs only when an ended launch
+is found.
 
 ## nono pack
 
@@ -643,12 +675,13 @@ nono pull's responsibility; corruption is repaired through nono or refused.
   everything the predecessor's stub tier covered: grant separation, merged exclusions, notice,
   workdir change, refusals, credential slots (present/empty/absent), Keychain refusal paths,
   Docker and port routing, hooks, browser/tmux/launch cleanup also after HUP/INT/TERM and pty
-  closure.
+  closure, and the next launch removing what a SIGKILLed one left, helper terminals included.
 - **live** (real nono; skipped with a reason when absent): pull the pinned pack into a fixture
   HOME under `${XDG_CACHE_HOME}/pi-sandbox-tests` (nono refuses HOME under `/private/var`), run
   the real launcher with a probe in place of Pi, assert grants, denials (EPERM), environment,
   private tmux inheritance, socket denials and cleanup. On macOS with `hc`, a private
   herdr-core core (fixture HOME, short `XDG_RUNTIME_DIR`) runs the launcher in a terminal; its
   probe starts a helper and the helper one more through the gateway, and the test checks the
-  sandbox, the dropped token, the refusals and that `hc kill` or SIGTERM ends them all.
+  sandbox, the dropped token, the refusals and that `hc kill`, SIGTERM or SIGKILL ends them
+  all; after a kill, a launch in a kept terminal runs and removes what the killed one left.
 - CI runs unit and integration on Linux and macOS; live where nono can be installed.

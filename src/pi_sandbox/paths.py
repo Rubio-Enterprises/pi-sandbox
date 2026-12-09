@@ -116,6 +116,49 @@ def temporary_dir(parent: Path, prefix: str) -> Path:
     raise FileExistsError('cannot allocate a private launch directory')
 
 
+def owned_directory(parent: int, name: str) -> int:
+    info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid():
+        raise OSError(f'refusing cleanup of unowned or aliased directory: {name}')
+    os.chmod(name, stat.S_IMODE(info.st_mode) | 0o700, dir_fd=parent, follow_symlinks=False)
+    return os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+
+
+def open_private_root(root: Path) -> int:
+    parent = os.open(root.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        return owned_directory(parent, root.name)
+    finally:
+        os.close(parent)
+
+
+def remove_entry(parent: int, name: str) -> None:
+    info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    if stat.S_ISDIR(info.st_mode):
+        fd = owned_directory(parent, name)
+        try:
+            for child_name in os.listdir(fd):
+                remove_entry(fd, child_name)
+        finally:
+            os.close(fd)
+        os.rmdir(name, dir_fd=parent)
+    else:
+        os.unlink(name, dir_fd=parent)
+
+
+def remove_private_tree(root: Path | None) -> None:
+    if root is None:
+        return
+    try:
+        fd = os.open(root.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            remove_entry(fd, root.name)
+        finally:
+            os.close(fd)
+    except FileNotFoundError:
+        pass
+
+
 def atomic_json(path: Path, value: Any) -> None:
     content = json.dumps(value, indent=2, ensure_ascii=False) + '\n'
     if path.is_file() and path.read_text() == content:

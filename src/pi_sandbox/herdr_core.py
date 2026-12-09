@@ -2,16 +2,15 @@
 
 herdr-core brings a kept terminal back after its holder dies, running whatever argv a signed resume
 report named; the key that signs reports is in `OSC7577_TOKEN`. A sandbox that read that key could
-name an unsandboxed command, so the launcher drops the key from its own environment (cli.main) and
-refuses to run in a kept terminal at all.
+name an unsandboxed command, so the launcher drops the key from its own environment (cli.main)
+before anything starts. Without it the core brings a kept terminal back as a plain login shell, so
+a launch runs in a kept terminal as in any other.
 """
 
 import json
 import socket
 from collections.abc import Mapping
 from typing import Any, cast
-
-from pi_sandbox import Refusal
 
 MAX_REPLY = 16 << 20
 
@@ -38,9 +37,8 @@ def call(
 def terminal(env: Mapping[str, str]) -> tuple[str, str] | None:
     """The core and address of the terminal this launch runs in, when its core knows it.
 
-    A kept terminal is refused. With no core answering, or a core that does not know the terminal,
-    nothing can bring it back now, and the dropped key still keeps a later resume from running
-    anything the sandbox names; the launch runs as outside herdr-core.
+    With no core answering, or a core that does not know the terminal, the launch runs as outside
+    herdr-core.
     """
     core, address = env.get('HC_TERMINAL_SOCKET'), env.get('HC_TERMINAL_ID')
     if not (core and address):
@@ -51,9 +49,4 @@ def terminal(env: Mapping[str, str]) -> tuple[str, str] | None:
         return None
     if not isinstance(found, dict):
         return None
-    if cast(dict[str, Any], found).get('keep'):
-        raise Refusal(
-            f'refusing to run in kept herdr-core terminal {address}: hc could bring it back '
-            'outside the sandbox. Start pi-sandbox with `hc run` without --keep'
-        )
     return core, address
