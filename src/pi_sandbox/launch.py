@@ -16,6 +16,7 @@ from pi_sandbox import (
     Refusal,
     credentials,
     environment,
+    herdr_core,
     hooks,
     integrations,
     linux,
@@ -382,6 +383,7 @@ def child(argv: list[str], env: dict[str, str], directory: Path) -> int:
 
 
 def launch(args: Arguments, platform: Platform) -> int:
+    herdr_core.refuse_kept(os.environ)
     pi = tool('pi')
     tool('nono')
     tool('git')
