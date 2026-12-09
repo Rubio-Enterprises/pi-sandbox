@@ -223,6 +223,7 @@ def test_real_boundaries(live, org, token):
     listeners, socket_paths, socket_dirs = [], [], []
     zellij_sockets = fixture.root / 'zellij-sockets'
     collie_state = fixture.root / 'collie-state'
+    betterwright_home = fixture.root / 'betterwright-home'
     zellij_folders = [
         paths.home / 'Library/Caches/org.Zellij-Contributors.Zellij',
         paths.home / 'Library/Application Support/org.Zellij-Contributors.Zellij',
@@ -242,12 +243,12 @@ def test_real_boundaries(live, org, token):
         matrix.add('docker', 'connect', allowed=True, unix=str(docker))
         if platform.os == 'macos':
             # Only synthetic sockets are used, never a host service or an ssh-agent
-            for prefix in ('tmux-', 'piab-', 'herdr-', 'zellij-'):
+            for prefix in ('tmux-', 'piab-', 'herdr-', 'zellij-', 'betterwright-'):
                 root = Path(tempfile.mkdtemp(prefix=prefix, dir='/tmp')).resolve()
                 socket_dirs.append(root)
                 path = listen_unix(root / 's')
                 matrix.add('host-socket:/tmp/' + prefix, 'connect', allowed=False, unix=str(path))
-            for prefix in ('herdr-', 'zellij-', 'vscode-git-', 'ssh-askpass-'):
+            for prefix in ('herdr-', 'zellij-', 'betterwright-', 'vscode-git-', 'ssh-askpass-'):
                 root = Path(tempfile.mkdtemp(prefix=prefix, dir=tempfile.gettempdir())).resolve()
                 socket_dirs.append(root)
                 path = listen_unix(root / 's')
@@ -276,6 +277,11 @@ def test_real_boundaries(live, org, token):
                 matrix.add('collie-socket:' + relative, 'connect', allowed=False, unix=str(path))
             path = listen_unix(collie_state / 's')
             matrix.add('collie-state-dir', 'connect', allowed=False, unix=str(path))
+            # BetterWright's home and a moved one; its tmp fallback is in the prefixes above
+            path = listen_unix(paths.home / '.betterwright/daemon-handoff-4850.sock')
+            matrix.add('betterwright-home', 'connect', allowed=False, unix=str(path))
+            path = listen_unix(betterwright_home / 'daemon.sock')
+            matrix.add('betterwright-home-moved', 'connect', allowed=False, unix=str(path))
             # Zellij: a moved socket folder, and its session layouts and web tokens even
             # where a grant covers them
             path = listen_unix(zellij_sockets / 'contract_version_1/s')
@@ -320,6 +326,7 @@ def test_real_boundaries(live, org, token):
             'HERDR_ENV': '1',
             'ZELLIJ_SOCKET_DIR': str(zellij_sockets),
             'COLLIE_STATE_DIR': str(collie_state),
+            'BETTERWRIGHT_HOME': str(betterwright_home),
             'TMUX': 'host',
             'TMUX_PANE': '%1',
             'PI_ASK_USER_ALLOW_COMMENT': 'true',

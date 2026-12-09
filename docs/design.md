@@ -397,7 +397,7 @@ through nono 0.80's final platform-override merge. Later SBPL rules win.
   services; allow `ipc-sysv-sem`; allow Chrome/Chrome for Testing/Chromium rendezvous and
   crashpad Mach registration; allow `iokit-open RootDomainUserClient`.
 - Host-control sockets:
-  `(deny file-read-data file-write* network-outbound (regex #"^/private/tmp/(tmux|piab|herdr|zellij)-[^/]*(/|$)" #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|zellij|vscode-git|ssh-askpass)-[^/]*(/|$)" #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)") <herdr folders> <zellij folders> <collie folders>)`.
+  `(deny file-read-data file-write* network-outbound (regex #"^/private/tmp/(tmux|piab|herdr|zellij|betterwright)-[^/]*(/|$)" #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|zellij|betterwright|vscode-git|ssh-askpass)-[^/]*(/|$)" #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)") <herdr folders> <zellij folders> <collie folders> <betterwright folders>)`.
   These are raw regexes, not native deny globs: nono resolves a native glob by walking its parent
   recursively on every launch, which costs minutes under `/private/tmp` and `$TMPDIR`.
   `<herdr folders>` are subpaths, under both `~/.config` and `$XDG_CONFIG_HOME` and both
@@ -425,6 +425,11 @@ through nono 0.80's final platform-override merge. Later SBPL rules win.
   another instance's state folder. Collie ignores the XDG variables. Its TCP port is not
   covered: loopback TCP stays open, and the port needs a paired device's token for every read
   and write.
+  `<betterwright folders>` are subpaths: `~/.betterwright` and `$BETTERWRIGHT_HOME` with its
+  real path when the launch environment sets it. BetterWright's daemon sockets take no token:
+  a caller drives the daemon's browser, which a browser handoff leaves signed in. A home whose
+  socket path is too long puts the socket in `os.tmpdir()/betterwright-<uid>`, which the regex
+  covers.
 
 **Dynamic rules, applied before the static floors:** Git rules for the workdir (deny writes to
 each resolved `config`,

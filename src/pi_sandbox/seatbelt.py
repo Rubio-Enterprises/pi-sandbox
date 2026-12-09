@@ -26,8 +26,9 @@ PI_FILES = (
 PS_RULE = '(allow process-exec (literal "/bin/ps") (with no-sandbox))'
 HOST_SOCKET_REGEX = (
     r'(regex'
-    r' #"^/private/tmp/(tmux|piab|herdr|zellij)-[^/]*(/|$)"'
-    r' #"^/private/var/folders/[^/]+/[^/]+/T/(herdr|zellij|vscode-git|ssh-askpass)-[^/]*(/|$)"'
+    r' #"^/private/tmp/(tmux|piab|herdr|zellij|betterwright)-[^/]*(/|$)"'
+    r' #"^/private/var/folders/[^/]+/[^/]+/T/'
+    r'(herdr|zellij|betterwright|vscode-git|ssh-askpass)-[^/]*(/|$)"'
     r' #"^/private/var/run/com\.apple\.launchd\.[^/]*(/|$)")'
 )
 COLLIE_INSTANCE_REGEX = r'#"/\.local/state/collie-[^/]*(/|$)"'
@@ -78,9 +79,17 @@ def host_socket_rules(paths: Paths) -> list[str]:
     for moved in (paths.collie_state, paths.collie_config):
         if moved:
             collie += dict.fromkeys([moved, moved.resolve()])
+    # BetterWright's daemon sockets take no token and drive a browser the person signed in to.
+    # They sit in its home, or in $TMPDIR/betterwright-<uid> (the regex) when that path is long.
+    betterwright = [paths.home / '.betterwright']
+    if moved := paths.betterwright_home:
+        betterwright += dict.fromkeys([moved, moved.resolve()])
     selectors = [
         HOST_SOCKET_REGEX,
-        *(f'(subpath {quote(p)})' for p in dict.fromkeys([*herdr, *zellij, *collie])),
+        *(
+            f'(subpath {quote(p)})'
+            for p in dict.fromkeys([*herdr, *zellij, *collie, *betterwright])
+        ),
         f'(require-all (subpath {quote(collie_state)}) (regex {COLLIE_INSTANCE_REGEX}))',
         *(
             f'(require-all (subpath {quote(p)}) (require-not (literal {quote(p / "config.toml")})))'
