@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.5](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.4...v0.3.5) (2026-12-09)
+
+
+### Bug Fixes
+
+* deny collie's sockets, settings and state in the seatbelt floor ([#84](https://github.com/Rubio-Enterprises/pi-sandbox/issues/84)) ([2cd7799](https://github.com/Rubio-Enterprises/pi-sandbox/commit/2cd7799af0025084489b6f7a9c7bd5772cabce97))
+
 ## [0.3.4](https://github.com/Rubio-Enterprises/pi-sandbox/compare/v0.3.3...v0.3.4) (2026-12-08)
 
 
