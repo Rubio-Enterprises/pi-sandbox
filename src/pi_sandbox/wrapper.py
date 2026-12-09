@@ -55,6 +55,7 @@ def notice(
     runtime: list[str],
     artifacts: Path,
     extra: list[str],
+    hc: bool = False,
 ) -> str:
     lines = [
         '## Sandbox: nono (pi-sandbox)',
@@ -118,7 +119,12 @@ def notice(
         '- Supported runtime directories (read-write): ' + ', '.join(runtime),
         f'- Default screenshots: `{artifacts}/screenshots` (writable, retained after exit).',
         '- Most of $HOME outside these paths is denied.',
-        "- Subagents are allowed: `subagent_spawn` starts workers in this launch's private "
+        '- Subagents are allowed: `subagent_spawn` starts workers as herdr-core terminals nested '
+        "under this session's, inside this same sandbox. They inherit these grants, limits and "
+        "removed tools. `hc` reaches only this launch's gateway: it starts and manages this "
+        "session's own terminals in the read-write folders above and refuses everything else."
+        if hc
+        else "- Subagents are allowed: `subagent_spawn` starts workers in this launch's private "
         'tmux server (`$TMUX_TMPDIR`) inside the sandbox. They inherit these grants, limits '
         "and removed tools. Never place workers in Herdr or the host's tmux.",
     ]

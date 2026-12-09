@@ -186,6 +186,16 @@ def test_host_socket_rules_follow_xdg_roots(paths):
     assert '/xdg/run' not in host_socket_rules(paths)[0]
 
 
+def test_the_herdr_core_runtime_folder_is_denied_by_its_real_path_too(paths, tmp_path):
+    # /tmp is /private/tmp on macOS, and Seatbelt matches real paths
+    (tmp_path / 'real').mkdir()
+    (tmp_path / 'run').symlink_to(tmp_path / 'real')
+    env = {'HOME': str(paths.home), 'XDG_RUNTIME_DIR': str(tmp_path / 'run')}
+    read = host_socket_rules(Paths.from_env(env))[0]
+    assert f'(subpath {quote(tmp_path / "run/herdr-core")})' in read
+    assert f'(subpath {quote((tmp_path / "real").resolve() / "herdr-core")})' in read
+
+
 @pytest.mark.parametrize(
     'mode', ['missing-user', 'missing-system', 'bypass', 'raw', 'malformed', 'safe']
 )

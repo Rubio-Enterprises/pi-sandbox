@@ -290,6 +290,9 @@ The controller's `profile` preview executes neither hooks nor credentials.
   Host tmux, Herdr, Zellij, Collie, BetterWright, ssh-agent, Docker, the user bus, and WSL
   interop may remain reachable. Do not use them to launch unsandboxed commands.
 - Subagents use the private `TMUX_TMPDIR`, never Herdr panes or host tmux.
+  On macOS, a launch in a herdr-core terminal instead runs them as herdr-core terminals
+  nested under its own, through a gateway that wraps each in this launch's sandbox and
+  ends them with it; see [design](docs/design.md#herdr-core-gateway-macos).
   This does not constrain commands started outside the sandbox.
 - pi-sandbox refuses to run in a kept herdr-core terminal (`hc run --keep`):
   herdr-core could bring it back outside the sandbox. Use `hc run` without `--keep`.

@@ -324,7 +324,8 @@ Hook argv/inline programs are trusted policy, not inferred or rewritten by the e
 
 1. Refuse nested nono. When `OSC7577_TOKEN` is set, run the same command again without it.
    Split arguments. In a herdr-core terminal (`HC_TERMINAL_SOCKET` and `HC_TERMINAL_ID`), ask
-   the core for it (`terminal.get`) and refuse a kept one. Locate Pi/nono/Git.
+   the core for it (`terminal.get`) and refuse a kept one. On macOS, a terminal its core knows
+   gets the [herdr-core gateway](#herdr-core-gateway-macos). Locate Pi/nono/Git.
 2. Select the Sandbox Profile, load native user inheritance and merge Pi sidecars.
    Check nono version, pinned pack integrity and `pi.extensions`; choose the workdir (creating a
    new one under `workspace.workdir_root`) and validate the real workdir; compute the immutable graph.
@@ -350,11 +351,13 @@ Hook argv/inline programs are trusted policy, not inferred or rewritten by the e
    gh/Docker subdirectories; cache/socket/artifact/runtime roots are RW.
 7. Write the top nono document. macOS ordering is Git → native user rules → hook → host → static.
    On tokenless macOS launches verify effective Keychain denial without querying Keychain.
+   With the gateway, write `<launch>/hc-helper` and start serving `<tmux root>/hc.sock`.
 8. Run `nono wrap --profile <launch>/profile.json --allow-cwd [credential maps] -- pi <args>`
    on macOS. On Linux use `nono run --silent --profile <launch>/profile.json --allow-cwd
    --suppress-save-prompt <launch> --suppress-save-prompt <cache> [credential maps] -- pi <args>`.
    Never use nono run on macOS: its debug log stream stalls Endpoint Security clients.
 9. Always clean launch and owned socket roots; stop tmux only by explicit socket path.
+   With the gateway, first close it and end and remove every helper terminal.
    Keep retained artifacts and installed native snapshots.
 
 With `docker.socket`: set DOCKER_HOST, TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE and
@@ -483,6 +486,44 @@ know the terminal: nothing can bring the terminal back then, and the dropped tok
 sandbox from naming what comes back later.
 TERM_PROGRAM still passes for an extension/detection-manifest pairing; the engine supplies neither.
 
+## herdr-core gateway (macOS)
+
+On macOS, a launch in a herdr-core terminal its core knows runs its helpers (subagents) as
+terminals of that core, nested under the session's terminal, so Collie and the Herdr app show
+them. The launcher, outside the sandbox, serves a narrow JSON-RPC gateway at
+`<tmux root>/hc.sock` (mode 0600) while the launch runs. Inside, `HC_SOCKET`,
+`HC_TERMINAL_SOCKET` and `PI_SANDBOX_HC_GATEWAY` name it (engine set_vars) and `HC_TERMINAL_ID`
+passes; the core's own sockets stay denied. Linux, and launches outside herdr-core, keep helpers on
+the private tmux server: Linux does not isolate pathname sockets.
+
+The gateway forwards to the core:
+
+- `terminal.run`, as a helper: argv after `<launch>/hc-helper`; the cwd, by real path, inside an
+  engine read-write grant or the Git common directory; the parent the session's terminal
+  (default) or one of its helpers; the label `pi-sandbox.launch=<launch name>` forced and caller
+  `herdr.*` and `pi-sandbox.*` labels dropped; `outlive_parent` false, so the core ends a helper
+  with its parent. Only `name`, `no_notify`, `rm`, `size`, `display`, `wait` and `timeout` pass,
+  so `env`, `keep`, `on` and `no_parent` never reach the core. `keep`, `on`, a cwd outside and
+  a foreign parent are refused.
+- `terminal.list`, filtered to the launch label.
+- `terminal.get`, `.read` and `.wait` on a helper or the session's own terminal; `.kill`, `.rm`,
+  `.send`, `.keys` and `.interrupt` on a helper. A `caller` is a helper or the session's terminal.
+
+Every other method is refused, `hello` included (the hc CLI needs none), so a method the core adds
+later stays shut. A request line is at most 1 MiB.
+
+`hc-helper` runs `/usr/bin/env -i` with the launch's base variables (those above without `PWD`
+and the terminal's own) plus the helper terminal's `HC_TERMINAL_ID`, `TERM`, `COLORTERM`,
+`TERM_PROGRAM` and `TERM_PROGRAM_VERSION`, then `nono wrap --profile <launch>/profile.json --
+<argv>`. Each helper so enters this launch's own sandbox from outside the caller's reach, without
+the core's resume key, `HC_SCOPE` or `NONO_*` variables. It has no `--allow-cwd`: its cwd adds no
+grant, even if the sandbox swaps a path between the gateway's check and the spawn. Credentials
+reach a helper as they reach a tmux worker, in pi-subagent's launch environment.
+
+Cleanup closes the gateway, refusing later requests, then kills every terminal with the launch
+label at once and removes them. When the launcher is killed first, the core still ends each
+helper once its parent's program ends; only the private folders stay.
+
 ## Pi wrapper and notice
 
 Pi lookup happens once on the host before launch state or credentials are created.
@@ -507,8 +548,9 @@ wider launch before a detour; Git config/hooks/protected checkouts/Pi config are
 by rules `nono why` cannot see (macOS) or the Linux equivalent; Linux socket exposure; GitHub
 read-only and publish outside; Docker rule; removed tools exist on purpose) plus the merged sidecar's
 `notice.lines`, credential-slot notices and hook notices; and a per-launch section listing
-engine-added read-write and read-only grants, runtime dirs, screenshots, and subagent rules (private tmux
-server only; never Herdr panes or the host's tmux). It never lists removed tool names.
+engine-added read-write and read-only grants, runtime dirs, screenshots, and subagent rules (the
+private tmux server, never Herdr panes or the host's tmux; with the gateway, herdr-core terminals
+through it). It never lists removed tool names.
 
 ## Keychain preflight (macOS, tokenless launches)
 
@@ -605,5 +647,8 @@ nono pull's responsibility; corruption is repaired through nono or refused.
 - **live** (real nono; skipped with a reason when absent): pull the pinned pack into a fixture
   HOME under `${XDG_CACHE_HOME}/pi-sandbox-tests` (nono refuses HOME under `/private/var`), run
   the real launcher with a probe in place of Pi, assert grants, denials (EPERM), environment,
-  private tmux inheritance, socket denials and cleanup.
+  private tmux inheritance, socket denials and cleanup. On macOS with `hc`, a private
+  herdr-core core (fixture HOME, short `XDG_RUNTIME_DIR`) runs the launcher in a terminal; its
+  probe starts a helper and the helper one more through the gateway, and the test checks the
+  sandbox, the dropped token, the refusals and that `hc kill` or SIGTERM ends them all.
 - CI runs unit and integration on Linux and macOS; live where nono can be installed.

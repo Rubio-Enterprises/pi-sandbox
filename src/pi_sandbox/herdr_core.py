@@ -13,10 +13,12 @@ from typing import Any, cast
 
 from pi_sandbox import Refusal
 
-MAX_REPLY = 1 << 20
+MAX_REPLY = 16 << 20
 
 
-def call(path: str, method: str, params: dict[str, Any], timeout: float = 5) -> dict[str, Any]:
+def call(
+    path: str, method: str, params: dict[str, Any], timeout: float | None = 5
+) -> dict[str, Any]:
     """One plain-mode JSON-RPC call to herdr-core: the reply, with `result` or `error`."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as stream:
         stream.settimeout(timeout)
@@ -33,18 +35,25 @@ def call(path: str, method: str, params: dict[str, Any], timeout: float = 5) -> 
     return cast(dict[str, Any], reply) if isinstance(reply, dict) else {}
 
 
-def refuse_kept(env: Mapping[str, str]) -> None:
-    core, terminal = env.get('HC_TERMINAL_SOCKET'), env.get('HC_TERMINAL_ID')
-    if not (core and terminal):
-        return
+def terminal(env: Mapping[str, str]) -> tuple[str, str] | None:
+    """The core and address of the terminal this launch runs in, when its core knows it.
+
+    A kept terminal is refused. With no core answering, or a core that does not know the terminal,
+    nothing can bring it back now, and the dropped key still keeps a later resume from running
+    anything the sandbox names; the launch runs as outside herdr-core.
+    """
+    core, address = env.get('HC_TERMINAL_SOCKET'), env.get('HC_TERMINAL_ID')
+    if not (core and address):
+        return None
     try:
-        found = call(core, 'terminal.get', {'terminal': terminal}).get('result')
+        found = call(core, 'terminal.get', {'terminal': address}).get('result')
     except OSError, ValueError:
-        # No core answers, so none can bring this terminal back now; the dropped key still keeps
-        # a later resume from running anything the sandbox names.
-        return
-    if isinstance(found, dict) and cast(dict[str, Any], found).get('keep'):
+        return None
+    if not isinstance(found, dict):
+        return None
+    if cast(dict[str, Any], found).get('keep'):
         raise Refusal(
-            f'refusing to run in kept herdr-core terminal {terminal}: hc could bring it back '
+            f'refusing to run in kept herdr-core terminal {address}: hc could bring it back '
             'outside the sandbox. Start pi-sandbox with `hc run` without --keep'
         )
+    return core, address
