@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from pi_sandbox.gateway import LABEL
+from pi_sandbox.paths import remove_private_tree
 from tests.support import executable, fake_core, file
 
 # A Pi that starts one helper through the gateway when there is one, then waits to be killed
@@ -52,19 +53,30 @@ def killed(fixture, os_name, extra):
     return launch, [launch, Path(env['TMUX_TMPDIR']), Path(env['AGENT_BROWSER_SOCKET_DIR'])]
 
 
+@pytest.fixture
+def tmp_roots():
+    """The real /tmp roots a killed launch leaves, removed after the test even when it fails."""
+    roots = []
+    yield roots
+    for root in roots:
+        remove_private_tree(root)
+
+
 @pytest.mark.parametrize('os_name', ['macos', 'linux'])
-def test_the_next_launch_removes_what_a_killed_one_left(fixture, os_name):
+def test_the_next_launch_removes_what_a_killed_one_left(fixture, os_name, tmp_roots):
     executable(fixture.bins / 'pi', f'#!{sys.executable}\n{PI}')
     older = file(fixture.paths.launch_state / 'launch.Older123' / 'profile.json').parent
     with fake_core() as (core, requests, terminals):
         session = terminals.add('session')
         extra = {'HC_TERMINAL_SOCKET': core, 'HC_TERMINAL_ID': session, 'HC_SOCKET': core}
         launch, folders = killed(fixture, os_name, extra)
+        tmp_roots += folders[1:]
         assert all(folder.exists() for folder in folders)
-        assert sorted(p.name for p in launch.iterdir() if p.name.startswith('owner.')) == [
-            'owner.json',
-            'owner.lock',
-        ]
+        assert (launch / 'owner.lock').is_file()
+        owner = json.loads((launch / 'owner.json').read_text())
+        assert owner['group'] > 1
+        assert owner['roots'] == [str(folders[2]), str(folders[1])]
+        assert owner['core'] == (core if os_name == 'macos' else None)
         helpers = [a for a, t in terminals.terminals.items() if t['labels'].get(LABEL)]
         assert len(helpers) == (1 if os_name == 'macos' else 0)
         # herdr-core ends each helper with its parent, the session's terminal
@@ -83,18 +95,3 @@ def test_the_next_launch_removes_what_a_killed_one_left(fixture, os_name):
         assert removed == helpers
     assert older.exists()
     assert [p.name for p in fixture.paths.launch_state.iterdir()] == ['launch.Older123']
-
-
-def test_a_launch_records_its_roots_and_core_while_it_runs(fixture):
-    executable(fixture.bins / 'pi', f'#!{sys.executable}\n{PI}')
-    with fake_core() as (core, _, terminals):
-        session = terminals.add('session')
-        extra = {'HC_TERMINAL_SOCKET': core, 'HC_TERMINAL_ID': session, 'HC_SOCKET': core}
-        launch, folders = killed(fixture, 'macos', extra)
-    owner = json.loads((launch / 'owner.json').read_text())
-    assert owner == {
-        'group': owner['group'],
-        'roots': [str(folders[2]), str(folders[1])],
-        'core': core,
-    }
-    assert owner['group'] > 1
