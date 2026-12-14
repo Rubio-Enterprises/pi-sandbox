@@ -1,4 +1,4 @@
-FROM ghcr.io/rubio-enterprises/base:main@sha256:2418a5865f5cc7883bf9faef0fdc8dfe472eee4195eb2ef25fc76bea31be04d9 AS dev
+FROM ghcr.io/rubio-enterprises/base:main@sha256:770d233ad86d2c41bc597d61ff48a9912581cceba9cd4fac2c6d851c2caf8e84 AS dev
 ENV UV_PYTHON=3.15.2
 
 USER root
