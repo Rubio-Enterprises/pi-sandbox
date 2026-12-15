@@ -1,5 +1,5 @@
 FROM ghcr.io/rubio-enterprises/base:main@sha256:770d233ad86d2c41bc597d61ff48a9912581cceba9cd4fac2c6d851c2caf8e84 AS dev
-ENV UV_PYTHON=3.15.2
+ENV UV_PYTHON=3.15.3
 
 USER root
 # Mise 2026.11.1 reads the system config's lock at /etc/mise/mise.lock
