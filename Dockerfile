@@ -1,4 +1,4 @@
-FROM ghcr.io/rubio-enterprises/base:main@sha256:770d233ad86d2c41bc597d61ff48a9912581cceba9cd4fac2c6d851c2caf8e84 AS dev
+FROM ghcr.io/rubio-enterprises/base:main@sha256:fe0b4c244a74f9b99854f656f72795d0313d1db05008839e5d67b51f59b05481 AS dev
 ENV UV_PYTHON=3.15.3
 
 USER root
@@ -8,7 +8,7 @@ COPY image/ /etc/mise/
 RUN --mount=type=secret,id=GITHUB_TOKEN /opt/standards/image/install.sh
 
 FROM dev AS ci
-COPY --link --from=ghcr.io/rubio-enterprises/runner:main@sha256:5d84816e8a8c4522d889f96d461c0fc95dea102b22893998c71cec6ae1176ee3 --chown=1000:1000 /home/runner /opt/actions-runner
+COPY --link --from=ghcr.io/rubio-enterprises/runner:main@sha256:9049330ea72cf19f4520b4d29ee4ce68e265f52036c5ff4f6840cf1aba6b26b5 --chown=1000:1000 /home/runner /opt/actions-runner
 WORKDIR /opt/actions-runner
 
 # Same home and cache paths as the eventual runner, not root's throwaway caches
